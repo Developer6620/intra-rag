@@ -1,0 +1,7 @@
+# Copy nothing into the image except what the app needs
+*
+!requirements.txt
+!service.py
+!intrarag/
+!ui/
+**/__pycache__

@@ -1,0 +1,10 @@
+requests==2.34.2
+pypdf==7.2.0
+qdrant-client==1.21.0
+fastapi==0.170.3
+uvicorn==0.55.0
+watchdog==6.0.0
+PyMySQL==1.2.4
+sqlglot==30.41.0
+python-dotenv==1.2.4
+cryptography==51.0.1

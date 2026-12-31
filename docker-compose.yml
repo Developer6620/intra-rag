@@ -1,0 +1,46 @@
+# Runs the whole chatbot:  docker compose up -d --build
+# Ollama stays on Windows, because that is where the models are.
+
+name: intra-rag
+
+x-app: &app
+  build: .
+  image: ${APP_IMAGE:-intra-rag:local}
+  restart: unless-stopped
+  depends_on: [qdrant]
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  api:
+    <<: *app
+    environment: &env
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      QDRANT_URL: http://qdrant:6333
+      CHAT_MODEL: ${CHAT_MODEL:-gemma4:e2b}
+      ADMIN_KEY: ${ADMIN_KEY:-}      # these three come from .env
+      SECRET_KEY: ${SECRET_KEY:-}
+      ADMIN_NAME: ${ADMIN_NAME:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+    ports: ["127.0.0.1:8001:8000"]
+    volumes: ["./data:/app/data"]
+
+  watcher:
+    <<: *app
+    command: ["python", "service.py", "watch"]
+    healthcheck: {disable: true}   # the image's check is for the API
+    environment:
+      <<: *env
+      WATCH_POLLING: "1"
+    volumes: ["./uploads:/app/uploads:ro"]
+
+  qdrant:   # not published, so only the two services above can reach it
+    image: qdrant/qdrant:v1.21.0
+    restart: unless-stopped
+    volumes: ["qdrant_storage:/qdrant/storage"]
+
+volumes:
+  qdrant_storage:

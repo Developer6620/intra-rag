@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+
+# Client settings and files
+data/
+
+# Uploaded files are private (CVs, company documents). Only the sample is shared.
+uploads/*
+!uploads/leave-policy.txt

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Company assistant</title>
+<link rel="icon" href="data:,">
+<style>
+/* Blue marks answers from files, amber marks answers from the database */
+:root{--bg:#eef2f3;--panel:#fff;--ink:#14232b;--mute:#51646e;--line:#c3cfd4;--soft:#e2e9ec;--accent:#0b7a6b;--files:#2559c4;--database:#a85208;--both:#0b7a6b;--error:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10191e;--panel:#18242a;--ink:#e6eef1;--mute:#9db0b9;--line:#3a4b54;--soft:#223138;--accent:#4cc9b4;--files:#8bb0ff;--database:#f2a45c;--both:#4cc9b4;--error:#ff8f86;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.wrap{width:100%;max-width:780px;margin:0 auto;padding:0 16px}
+header{border-bottom:1px solid var(--line);background:var(--panel)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
+h1{font-size:1.1rem;margin:0}
+button,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{overflow-y:auto}
+main .wrap{padding-top:28px;padding-bottom:28px}
+#start h2{font-size:1.6rem;line-height:1.2;margin:4vh 0 8px;letter-spacing:-.01em}
+#start p{margin:0 0 20px;color:var(--mute);max-width:58ch}
+.examples{display:grid;gap:8px;justify-items:start}
+.examples button{text-align:left}
+.me{margin:0 0 16px auto;width:fit-content;max-width:85%;background:var(--accent);color:var(--bg);padding:10px 14px;border-radius:12px 12px 3px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{margin:0 0 28px;background:var(--panel);border:1px solid var(--line);border-radius:12px 12px 12px 3px;padding:14px 16px;overflow-wrap:anywhere}
+.bot p{margin:0;white-space:pre-wrap}
+.bot.error{border-color:var(--error)}
+.waiting{color:var(--mute)}
+.source{display:inline-block;margin-top:12px;font-size:.875rem;font-weight:600}
+.source.files{color:var(--files)}.source.database{color:var(--database)}.source.both{color:var(--both)}
+details{margin-top:4px;font-size:.9rem}
+summary{cursor:pointer;color:var(--mute);padding:6px 0}
+details h3{font-size:.9rem;margin:10px 0 4px}
+pre{margin:0;padding:12px;background:var(--soft);border-radius:8px;white-space:pre-wrap;font:.85rem/1.5 "Cascadia Code",Consolas,Menlo,monospace}
+.rows{overflow:auto;max-height:280px}
+table{border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 16px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+ul{margin:0;padding-left:18px}
+footer{border-top:1px solid var(--line);background:var(--panel)}
+form{display:flex;gap:8px;align-items:flex-end;padding-top:12px}
+textarea{flex:1;min-width:0;resize:none;max-height:160px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#send{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.note{margin:8px 0 12px;font-size:.85rem;color:var(--mute)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Company assistant</h1><button id="clear" type="button" hidden>Clear chat</button></div></header>
+
+<main id="scroll"><div class="wrap">
+  <section id="start">
+    <h2>What do you want to know?</h2>
+    <p>Answers come from the files in the uploads folder and from the company database. Each one shows where it came from.</p>
+    <div class="examples">
+      <button type="button">How many orders did we get last month?</button>
+      <button type="button">Which products are out of stock?</button>
+      <button type="button">How many leave days do interns get?</button>
+    </div>
+  </section>
+  <div id="chat" role="log" aria-live="polite"></div>
+</div></main>
+
+<footer><div class="wrap">
+  <form id="form">
+    <textarea id="box" rows="1" maxlength="2000" placeholder="Ask a question" aria-label="Your question" autofocus></textarea>
+    <button id="send">Send</button>
+  </form>
+  <p class="note">Each question is answered on its own, so include the full details. Check important numbers.</p>
+</div></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const LABELS = {files: 'From your files', database: 'From the company database', both: 'From your files and the company database'};
+let busy = false;
+
+// Builds an element. Text is always set as text, never as HTML, so nothing
+// inside a document or an answer can run as code on this page.
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function table(rows) {
+  const box = el('div', undefined, 'rows'), t = el('table'), head = el('tr');
+  const columns = Object.keys(rows[0]);
+  columns.forEach(c => head.append(el('th', c)));
+  t.append(head);
+  for (const row of rows) {
+    const line = el('tr');
+    columns.forEach(c => line.append(el('td', row[c] ?? '')));
+    t.append(line);
+  }
+  box.append(t);
+  return box;
+}
+
+// The answer, its source, and the evidence behind it
+function showAnswer(card, data) {
+  card.replaceChildren(el('p', data.answer), el('span', LABELS[data.route], 'source ' + data.route));
+  if (!data.sql && !data.chunks_read.length) return;
+  const more = el('details');
+  more.append(el('summary', 'How this was found'));
+  if (data.sql) {
+    more.append(el('h3', 'SQL that ran'), el('pre', data.sql));
+    more.append(el('h3', data.rows.length ? `Result (${data.rows.length} ${data.rows.length === 1 ? 'row' : 'rows'})` : 'No matching records'));
+    if (data.rows.length) more.append(table(data.rows));
+  }
+  if (data.chunks_read.length) {
+    const list = el('ul');
+    data.chunks_read.forEach(c => list.append(el('li', `${c.file}, page ${c.page} (match ${c.score.toFixed(2)})`)));
+    more.append(el('h3', 'Passages Gemma read'), list);
+  }
+  card.append(more);
+}
+
+function showError(card, text) {
+  card.classList.add('error');
+  card.replaceChildren(el('p', text));
+}
+
+async function ask(question) {
+  if (busy || !question) return;
+  busy = $('send').disabled = $('clear').disabled = true;
+  $('start').hidden = true;
+  $('clear').hidden = false;
+  const card = el('div', undefined, 'bot'), status = el('p', 'Thinking…', 'waiting');
+  card.append(status);
+  $('chat').append(el('div', question, 'me'), card);
+  card.scrollIntoView({block: 'end'});
+
+  // Gemma is slow on a laptop, so show that something is still happening
+  const began = Date.now();
+  const timer = setInterval(() => {
+    const s = Math.round((Date.now() - began) / 1000);
+    status.textContent = `Thinking… ${s}s` + (s > 20 ? '. The first question takes longest.' : '');
+  }, 1000);
+
+  try {
+    const reply = await fetch('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: question})});
+    const data = await reply.json();
+    if (reply.ok) showAnswer(card, data);
+    else showError(card, typeof data.detail === 'string' ? data.detail : 'That question could not be sent. Try rewording it.');
+  } catch {
+    showError(card, 'The chatbot is not responding. Check that "stage4.py serve" is still running in PowerShell.');
+  } finally {
+    clearInterval(timer);
+    busy = $('send').disabled = $('clear').disabled = false;
+    card.scrollIntoView({block: 'nearest'});
+    $('box').focus();
+  }
+}
+
+function resize() {
+  $('box').style.height = 'auto';
+  $('box').style.height = $('box').scrollHeight + 2 + 'px';
+}
+
+$('form').onsubmit = event => {
+  event.preventDefault();
+  const question = $('box').value.trim();
+  if (busy || !question) return;
+  $('box').value = '';
+  resize();
+  ask(question);
+};
+$('box').oninput = resize;
+$('box').onkeydown = event => {  // Enter sends, Shift + Enter starts a new line
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $('form').requestSubmit();
+  }
+};
+document.querySelectorAll('.examples button').forEach(b => b.onclick = () => ask(b.textContent));
+$('clear').onclick = () => {
+  $('chat').replaceChildren();
+  $('start').hidden = false;
+  $('clear').hidden = true;
+  $('box').focus();
+};
+</script>
+</body>
+</html>

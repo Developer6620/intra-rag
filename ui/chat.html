@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Assistant</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--navy:#0b1238;--soft:#4a5488;--green:#048a53;--deep:#1f785c;--mint:#d5f3e7;--line:#d9e5f3;--red:#b42335;color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;background:#f6fafd;color:var(--navy);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
+.waves{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+.panel{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;background:linear-gradient(115deg,rgb(251 253 255/.9) 50%,rgb(250 253 255/.45));--side:max(clamp(18px,4vw,56px),(100vw - 1240px)/2)}  /* --side keeps lines short on wide screens */
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg .f{fill:currentColor;stroke:none}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+
+header{display:flex;align-items:center;gap:12px;padding:20px clamp(18px,4vw,56px) 8px}
+header>svg{width:36px;flex:none;stroke-width:1.8}
+.who{flex:1;min-width:0}
+.who strong{display:block;font-size:1.2rem;line-height:1.15;letter-spacing:-.02em;overflow-wrap:anywhere}
+.who span{font-size:.84rem}
+.state{display:flex;align-items:center;gap:10px}
+.state::before{content:"";width:10px;height:10px;border-radius:50%;background:#9aa3b8}
+.state.on::before{background:var(--green)}
+#clear{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 14px;min-height:36px}
+#clear:hover:not(:disabled){border-color:var(--green)}
+
+main{overflow-y:auto;padding:0 var(--side)}
+#start{min-height:100%;display:grid;align-items:center;padding:8px 0 18px}
+.stage{position:relative;display:flex;flex-direction:column;gap:clamp(16px,3.6vh,30px)}
+.hello{position:relative;z-index:1;max-width:62%}
+.badge{display:inline-flex;align-items:center;gap:7px;background:var(--mint);color:#14603f;border-radius:99px;padding:5px 14px 5px 11px;font-size:.88rem;font-weight:600}
+.badge svg{width:17px}
+h1{font-size:clamp(1.6rem,3.2vw,2.6rem);line-height:1.15;letter-spacing:-.03em;margin:12px 0 8px;font-weight:700}
+h1 em{font-style:normal;color:var(--green)}
+.hello p{margin:0;font-size:1rem}
+#robot{position:absolute;right:0;bottom:calc(var(--cards,170px) + 8px);width:min(27%,300px,44vh);height:auto;pointer-events:none}
+.cards{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.cards button{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:rgb(255 255 255/.94);border:1.5px solid var(--line);border-radius:16px;padding:13px 15px 14px;box-shadow:0 8px 26px rgb(40 80 140/.07)}
+.cards button:hover{border-color:var(--green)}
+.cards .pic{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--mint);color:var(--green);margin-bottom:8px}
+.cards .pic svg{width:20px}
+.go{position:absolute;top:16px;right:13px;width:28px;height:28px;border-radius:50%;background:#e8f1f8;color:#0c5f5a;display:grid;place-items:center}
+.go svg{width:15px}
+.cards button:hover .go{background:var(--green);color:#fff}
+.cards strong{display:block;font-size:1rem;letter-spacing:-.01em}
+.cards small{font-size:.86rem;color:var(--soft)}
+
+#chat{max-width:860px;margin:0 auto;padding:14px 0}
+#chat:empty{padding:0}
+.me{margin:0 0 18px auto;width:fit-content;max-width:82%;background:var(--green);color:#fff;padding:9px 15px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{position:relative;margin:0 0 20px 46px;width:fit-content;max-width:calc(100% - 46px);background:#fff;border:1.5px solid var(--line);border-radius:4px 16px 16px 16px;padding:10px 15px;overflow-wrap:anywhere}
+.bot::before{content:"";position:absolute;left:-46px;top:0;width:36px;height:36px;border-radius:50%;background:var(--mint) url(/assets/robot.webp) 58% 8%/69px no-repeat}
+.bot p{margin:0;white-space:pre-wrap}
+.bot.error{border-color:var(--red)}
+.waiting{color:var(--soft)}
+.source{display:block;margin-top:5px;font-size:.84rem;font-weight:600;color:var(--deep)}
+
+form{display:flex;align-items:flex-end;gap:10px;margin:6px calc(var(--side) - 6px) 0;padding:5px 6px 5px 10px;background:#fff;border:1.5px solid var(--line);border-radius:26px;box-shadow:0 8px 30px rgb(40 80 140/.1)}
+form:focus-within{border-color:var(--green);box-shadow:0 0 0 3px rgb(4 138 83/.18)}
+form .say{width:36px;height:36px;margin-bottom:2px;border-radius:50%;background:#e8f1f8;display:grid;place-items:center;flex:none}
+.say svg{width:21px}
+textarea{flex:1;min-width:0;resize:none;border:0;outline:0;background:none;max-height:110px;padding:9px 2px;line-height:22px}
+textarea:focus-visible{outline:0}  /* the whole bar turns green instead */
+textarea::placeholder{color:var(--soft);opacity:1}
+#send{display:flex;align-items:center;gap:8px;background:var(--green);color:#fff;border:0;border-radius:99px;min-height:40px;padding:0 18px;font-size:.96rem}
+#send svg{width:18px}
+#send:hover:not(:disabled){background:#03703f}
+button:disabled{opacity:.55;cursor:default}
+footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 10px;text-align:center;padding:9px 16px 13px;font-size:.82rem}
+footer svg{width:17px;margin-right:2px}
+footer span+span{border-left:1.5px solid #b7c1da;padding-left:12px}
+
+@media (max-height:560px){.badge{display:none}h1{margin-top:0}#robot{width:min(24%,34vh)}}
+@media (max-width:900px){.cards strong{font-size:.94rem}.go{display:none}}
+@media (max-width:640px){
+ textarea{font-size:16px}  /* smaller text makes iPhones zoom in */
+ .hello{max-width:none}
+ #start{align-items:start}.stage{gap:18px}
+ #robot{position:static;order:-1;width:130px;align-self:center;margin-bottom:-12px}
+ .cards{grid-template-columns:1fr 1fr}
+ .go,form .say{display:none}
+ #send{padding:0 16px}#send span{position:absolute;clip-path:inset(50%)}
+ .bot{margin-left:0;max-width:100%}.bot::before{display:none}
+ .who span,footer svg{display:none}
+ footer{font-size:.8rem}footer span+span{border:0;padding:0}
+}
+</style>
+</head>
+<body>
+<svg class="waves" viewBox="0 0 1536 1024" preserveAspectRatio="none" aria-hidden="true">
+  <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e6f7f1"/><stop offset="1" stop-color="#3ccb93"/></linearGradient>
+  <linearGradient id="h" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dff5ec"/><stop offset="1" stop-color="#43cf98"/></linearGradient></defs>
+  <g stroke="none"><circle cx="1420" cy="330" r="470" fill="url(#g)" opacity=".35"/><circle cx="1450" cy="430" r="300" fill="url(#g)" opacity=".55"/><circle cx="1440" cy="540" r="170" fill="#e9f9f2" opacity=".6"/>
+  <path d="M0 675C140 730 230 850 300 930 350 985 390 1010 410 1024H0z" fill="url(#h)" opacity=".5"/><path d="M0 900C40 945 110 930 190 950 240 965 280 1000 295 1024H0z" fill="url(#h)"/>
+  <path d="M1030 1024C1110 880 1330 800 1536 770V1024z" fill="url(#g)" opacity=".4"/><path d="M1260 1024C1330 960 1440 940 1536 880V1024z" fill="url(#g)" opacity=".6"/></g>
+</svg>
+<div class="panel">
+<header>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M7 21V4.500L12 2.500l5 2V21M7 10H3.500v11M17 10h3.500v11M10 21v-3.500h4V21M10.200 7.500h.01M13.800 7.500h.01M10.200 11h.01M13.800 11h.01M10.200 14.300h.01M13.800 14.300h.01"/></svg>
+  <div class="who"><strong id="name">Assistant</strong><span id="tagline"></span></div>
+  <button id="clear" type="button" hidden>New chat</button>
+  <span class="state" id="state" role="status">Connecting</span>
+</header>
+<main>
+  <section id="start"><div class="stage">
+    <img id="robot" src="/assets/robot.webp" alt="" width="910" height="764">
+    <div class="hello">
+      <span class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c.6 5 3 7.400 8 8-5 .6-7.400 3-8 8-.6-5-3-7.400-8-8 5-.6 7.400-3 8-8zM19 2.500v5M16.500 5h5"/></svg><span id="badge">Assistant</span></span>
+      <h1>Hi there! <span aria-hidden="true">👋</span><br>How can I help <em>you</em> today?</h1>
+      <p>Ask anything about our services, products, policies and more.</p>
+    </div>
+    <div class="cards">
+      <button type="button" data-question="What services does the company offer?"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2h4a2 2 0 0 1 2 2v3H3V9a2 2 0 0 1 2-2zm2 0h2V5h-2zM3 14h7v2h4v-2h7v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><strong>Our Services</strong><small>Explore what we offer</small></button>
+      <button type="button" data-question="What are the main company policies?"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5"/></svg></span><span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><strong>Company Policies</strong><small>Learn about our policies</small></button>
+      <button type="button" data-question="How do I apply?"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg></span><span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><strong>How to Apply?</strong><small>Get help with applications</small></button>
+      <button type="button" data-question="Tell me about the company."><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 8.5h2.4V17h-2.4zM12 6.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z"/></svg></span><span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><strong>About Us</strong><small>Know more about us</small></button>
+    </div>
+  </div></section>
+  <div id="chat" role="log" aria-live="polite"></div>
+</main>
+<form id="form">
+  <span class="say"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500c5 0 9 3.400 9 7.700s-4 7.700-9 7.700c-1.200 0-2.400-.2-3.400-.6L4 20.500l1-3.700c-1.300-1.400-2-3.400-2-5.600 0-4.300 4-7.700 9-7.700zM8 11.300h.01M12 11.300h.01M16 11.300h.01"/></svg></span>
+  <textarea id="box" rows="1" maxlength="2000" placeholder="Ask your question here..." aria-label="Your question"></textarea>
+  <button id="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M22 2 2 10.500l6.500 2.300L18 6l-7.500 8.200V21l3.500-4.300 4 2.300z"/></svg><span>Send</span></button>
+</form>
+<footer><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500"/><path d="M12 11v5.500M12 7.500h.01"/></svg><span>Powered by <strong>IntraRAG</strong></span><span>Check important details before you rely on them</span></footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LABELS = {files: 'From your files', database: 'From your records', both: 'From your files and records'};
+const BASE = location.pathname.replace(/\/$/, '');  // /c/<link>
+let busy = false;
+
+// Builds an element. Text is always set as text, never as HTML, so nothing
+// inside a document or an answer can run as code on this page.
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+// The answer and where it came from
+function showAnswer(card, data) {
+  const from = LABELS[data.source] + (data.files.length ? ': ' + data.files.join(', ') : '');
+  card.replaceChildren(el('p', data.answer), el('span', from, 'source ' + data.source));
+}
+
+function showError(card, text) {
+  card.classList.add('error');
+  card.replaceChildren(el('p', text));
+}
+
+async function ask(question) {
+  if (busy || !question) return;
+  busy = $('send').disabled = $('clear').disabled = true;
+  $('start').hidden = true;
+  $('clear').hidden = false;
+  const card = el('div', undefined, 'bot'), status = el('p', 'Thinking…', 'waiting');
+  card.append(status);
+  $('chat').append(el('div', question, 'me'), card);
+  card.scrollIntoView({block: 'end'});
+
+  // Answers can be slow, so show that something is still happening
+  const began = Date.now();
+  const timer = setInterval(() => {
+    const s = Math.round((Date.now() - began) / 1000);
+    status.textContent = `Thinking… ${s}s` + (s > 20 ? '. The first question takes longest.' : '');
+  }, 1000);
+
+  try {
+    const reply = await fetch(BASE + '/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: question})});
+    const data = await reply.json();
+    if (reply.ok) showAnswer(card, data);
+    else showError(card, typeof data.detail === 'string' ? data.detail : 'That question could not be sent. Try rewording it.');
+  } catch {
+    showError(card, 'The assistant is not responding. Check your connection and try again.');
+  } finally {
+    clearInterval(timer);
+    busy = $('send').disabled = $('clear').disabled = false;
+    card.scrollIntoView({block: 'nearest'});
+    $('box').focus();
+  }
+}
+
+function resize() {
+  $('box').style.height = 'auto';
+  $('box').style.height = $('box').scrollHeight + 2 + 'px';
+}
+
+$('form').onsubmit = event => {
+  event.preventDefault();
+  const question = $('box').value.trim();
+  if (busy || !question) return;
+  $('box').value = '';
+  resize();
+  ask(question);
+};
+$('box').oninput = resize;
+$('box').onkeydown = event => {  // Enter sends, Shift + Enter starts a new line
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $('form').requestSubmit();
+  }
+};
+$('clear').onclick = () => {
+  $('chat').replaceChildren();
+  $('start').hidden = false;
+  $('clear').hidden = true;
+  $('box').focus();
+};
+document.querySelectorAll('.cards button').forEach(b => b.onclick = () => ask(b.dataset.question));
+
+// Lets the robot stand on the cards, whatever their height is
+new ResizeObserver(([entry]) => document.querySelector('.stage').style.setProperty('--cards', entry.target.offsetHeight + 'px')).observe(document.querySelector('.cards'));
+
+// The client's name, and whether the assistant can answer right now
+async function refresh() {
+  try {
+    const reply = await fetch(BASE + '/info');
+    if (!reply.ok) throw 0;
+    const info = await reply.json();
+    $('name').textContent = info.name;
+    $('tagline').textContent = info.tagline;
+    $('badge').textContent = document.title = info.name + ' Assistant';
+    $('state').textContent = info.online ? 'Online' : 'Offline';
+    $('state').classList.toggle('on', info.online);
+  } catch {
+    $('state').textContent = 'Offline';
+    $('state').classList.remove('on');
+  }
+}
+refresh();
+setInterval(refresh, 60000);
+if (window === window.top && matchMedia('(min-width:641px)').matches) $('box').focus();
+</script>
+</body>
+</html>

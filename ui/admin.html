@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>IntraRAG dashboard</title>
+<link rel="icon" href="/assets/icon.png">
+<style>
+/* Green marks what the chatbot can use, and the main action on a page */
+:root{--navy:#0d1540;--soft:#4b5583;--green:#0a8a4b;--deep:#0b6b3d;--mint:#e2f7ec;--line:#dbe3f0;--sheet:#fff;--sun:#fde08a;--red:#c4283a;color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;background:#f7fafe;color:var(--navy);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+.waves{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+h1,h2,h3{line-height:1.2;margin:0;letter-spacing:-.015em}
+h1{font-size:1.6rem}h2{font-size:1.1rem}h3{font-size:.95rem}
+p{margin:0;max-width:72ch}
+.mute{color:var(--soft)}
+svg.i{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i .f{fill:currentColor;stroke:none}
+button,input{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--sheet);border:1px solid var(--line);border-radius:99px;padding:5px 15px;min-height:34px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--green)}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+button.main:hover:not(:disabled){background:var(--deep)}
+button.danger{color:var(--red)}
+button.plain{border:0;background:none;padding:2px 4px;min-height:0;color:#1759c9}
+button.plain:hover{text-decoration:underline;text-underline-offset:3px}
+button.plain.danger{color:var(--red)}
+button.round{width:32px;min-height:32px;height:32px;padding:0}
+input[type=text],input[type=password],input[type=number],input[type=search]{width:100%;min-height:38px;padding:6px 11px;border:1px solid var(--line);border-radius:9px;background:#fff}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--green);margin:0;flex:none;cursor:pointer}
+:focus-visible{outline:3px solid rgb(10 138 75/.45);outline-offset:1px}
+label.field{display:block;font-weight:600}
+label.field input{margin-top:4px;font-weight:400}
+.note{display:flex;gap:10px;align-items:center;max-width:none;padding:8px 13px;border-radius:10px;background:#fff8e1;border:1px solid #f0d78c}
+.note svg{color:#a86f00}
+.error{padding:9px 13px;border-radius:10px;background:#fdecee;border:1px solid #efb7be;color:var(--red)}
+
+/* Sign in */
+#signin{min-height:100dvh;display:grid;place-items:center;padding:16px}
+#signin form{width:100%;max-width:370px;background:var(--sheet);border:1px solid var(--line);border-radius:18px;padding:26px;display:grid;gap:14px;box-shadow:0 14px 44px rgb(13 60 60/.1)}
+#signin img{width:210px;height:auto;justify-self:center;margin-bottom:6px}
+
+/* Frame */
+#app{display:grid;grid-template-columns:226px minmax(0,1fr);height:100dvh}
+aside{background:rgb(255 255 255/.72);border-right:1px solid var(--line);padding:22px 14px 16px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto}
+aside img{width:178px;height:auto;margin:0 auto 12px}
+aside h2{font-size:.95rem;padding:0 6px}
+#clients{display:grid;gap:4px}
+#clients button{border:0;border-left:3px solid transparent;border-radius:10px;background:none;justify-content:flex-start;gap:11px;text-align:left;padding:8px 10px;overflow-wrap:anywhere;font-weight:600}
+#clients button svg{width:22px;height:22px;color:var(--navy)}
+#clients button small{display:block;color:var(--soft);font-weight:400}
+#clients button:hover{background:#f1f6fb}
+#clients button[aria-current=true]{background:var(--mint);border-left-color:var(--green)}
+#clients button[aria-current=true] svg{color:var(--green)}
+aside .add{background:var(--sun);border-color:#f3cf66;font-weight:600;min-height:38px}
+aside .add:hover:not(:disabled){background:#fbd766;border-color:#e2b93f}
+main{min-width:0;min-height:0;overflow-y:auto;padding:18px 24px;display:flex;flex-direction:column}
+main.saving{padding-bottom:76px}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.top h1{overflow-wrap:anywhere}
+.title{display:flex;align-items:center;gap:8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.switch{display:inline-flex;gap:8px;align-items:center;font-weight:600;cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 14px}
+.switch:has(input:checked){background:var(--mint);border-color:#bfe8d1}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:9px;border-radius:99px}
+.menu summary::-webkit-details-marker{display:none}
+.menu .dots{width:30px;height:30px;justify-content:center;border:1px solid var(--line);background:#fff}
+.face{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;font-weight:600;font-size:.85rem}
+.menu>div{position:absolute;z-index:5;top:calc(100% + 6px);min-width:170px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 12px 34px rgb(13 40 80/.15);display:grid}
+.menu.right>div{right:0}
+.menu>div button{border:0;border-radius:8px;justify-content:flex-start;padding:6px 10px}
+.menu>div button:hover{background:#f1f6fb}
+.top,nav,.stack{flex:none}
+nav{display:flex;align-self:flex-start;margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+nav button{border:0;border-radius:0;border-bottom:3px solid transparent;padding:7px 20px 5px;font-weight:600;color:var(--soft)}
+nav button[aria-selected=true]{color:var(--navy);border-bottom-color:var(--green);background:#f8fcfa}
+nav button:focus-visible{outline-offset:-3px}
+.stack{display:grid;gap:14px;justify-items:start}
+.stack>*{max-width:100%}
+.empty{margin:auto 0;display:grid;gap:12px;justify-items:start}
+
+/* Connect form */
+.connect{width:100%;max-width:560px;background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.connect>.wide{grid-column:1/-1}
+.choices{display:flex;flex-wrap:wrap;gap:7px;margin-top:7px}
+
+/* Data access: tables on the left, the sheet on the right */
+.fill{flex:1;min-height:420px;display:flex;flex-direction:column;gap:10px}
+.where{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.where>span{display:flex;gap:8px;align-items:center}
+.data{flex:1;min-height:0;display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px}
+.box{min-width:0;min-height:0;background:var(--sheet);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.boxhead{padding:11px 14px;display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:space-between;align-items:center}
+.boxhead .name{display:flex;gap:11px;align-items:center;min-width:0}
+.boxhead .name svg{width:24px;height:24px;color:var(--green)}
+#tables{flex:1;overflow-y:auto;padding:0 7px 7px}
+#tables div{display:flex;align-items:center;gap:9px;padding-left:9px;border-radius:9px}
+#tables div.now{background:var(--mint)}
+#tables button{border:0;border-radius:9px;background:none;flex:1;min-width:0;text-align:left;padding:5px 7px 5px 0;justify-content:space-between}
+#tables button span{overflow-wrap:anywhere}
+#tables small{color:var(--soft);white-space:nowrap}
+#tables .some small{color:var(--green);font-weight:600}
+.find{padding:0 12px 9px}
+.scroll{flex:1;overflow:auto;border-block:1px solid var(--line)}
+table{border-collapse:separate;border-spacing:0;min-width:100%;font-size:.87rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 13px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;max-width:270px;overflow:hidden;text-overflow:ellipsis}
+tr>:last-child{border-right:0}
+th{position:sticky;top:0;background:#f0f4fa;vertical-align:top;font-weight:400;box-shadow:inset 0 3px var(--line)}
+th label{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer}
+th small{display:block;color:var(--soft);padding-left:24px}
+th .tag{color:var(--red);font-weight:600}
+th.on{background:var(--mint);box-shadow:inset 0 3px var(--green)}
+td{color:#8d95b2;background:#f8fafc}
+td.on{color:var(--navy);background:#fff}
+td i{opacity:.65}
+.pager{padding:8px 14px;display:flex;gap:7px;align-items:center}
+.pager .mute{margin-right:auto}
+.pager b{display:grid;place-items:center;min-width:32px;height:32px;border-radius:99px;background:var(--green);color:#fff}
+#save{position:fixed;left:226px;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 24px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;box-shadow:0 -6px 22px rgb(13 40 80/.09)}
+
+/* Files and sharing */
+.drop{width:100%;max-width:680px;border:2px dashed #a9d9bf;border-radius:16px;padding:22px;background:rgb(255 255 255/.8);display:grid;gap:9px;justify-items:start}
+.drop.over{border-color:var(--green);background:var(--mint)}
+.list{list-style:none;margin:0;padding:0;width:100%;max-width:680px;background:var(--sheet);border:1px solid var(--line);border-radius:16px}
+.list li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 14px;overflow-wrap:anywhere}
+.list li+li{border-top:1px solid var(--line)}
+.share{width:100%;max-width:760px;display:grid;gap:9px;background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+code,pre{font:.83rem/1.55 "Cascadia Code",Consolas,Menlo,monospace}
+pre{margin:0;padding:10px 13px;background:#f3f7fb;border:1px solid var(--line);border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+dialog{border:0;border-radius:18px;padding:22px;width:min(400px,calc(100vw - 32px));color:inherit}
+dialog::backdrop{background:rgb(13 21 64/.4)}
+dialog form{display:grid;gap:14px}
+#toast{position:fixed;right:24px;bottom:72px;z-index:6;background:var(--navy);color:#fff;padding:9px 15px;border-radius:10px;max-width:min(440px,calc(100vw - 48px))}
+@media (max-width:860px){
+ body{height:auto}
+ #app{grid-template-columns:minmax(0,1fr);height:auto}
+ aside{border-right:0;border-bottom:1px solid var(--line);padding:16px}
+ aside img{width:150px;margin:0 0 4px}
+ main{padding:16px 16px 120px;overflow:visible}
+ .data{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+ #tables{max-height:210px}.scroll{max-height:56vh}
+ #save{left:0;padding:10px 16px}
+ .connect{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<svg class="waves" viewBox="0 0 1600 980" preserveAspectRatio="none" aria-hidden="true">
+  <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e4f8ee"/><stop offset="1" stop-color="#8fe0bb"/></linearGradient></defs>
+  <g fill="url(#g)"><path d="M900 190C1080 160 1180 40 1330 0H1600V190C1420 90 1180 120 900 190z" opacity=".5"/><path d="M1050 190C1260 90 1450 150 1600 70V250C1430 140 1240 150 1050 190z" opacity=".35"/>
+  <path d="M0 650C130 680 250 780 330 980H0z" opacity=".5"/><path d="M0 860C130 790 200 870 420 980H0z" opacity=".8"/><path d="M1080 980C1240 890 1440 930 1600 850V980z" opacity=".7"/></g>
+</svg>
+<div id="signin" hidden><form>
+  <img src="/assets/logo.webp" alt="IntraRAG, Intrapreneur Services (Private) Limited" width="720" height="302">
+  <h1>Sign in</h1>
+  <label class="field">Admin key<input type="password" id="key" autocomplete="current-password" required></label>
+  <p class="mute">Run <code>python service.py admin-key</code> once to create it.</p>
+  <p class="error" id="keyerror" role="alert" hidden></p>
+  <button class="main">Sign in</button>
+</form></div>
+
+<div id="app" hidden>
+  <aside>
+    <img src="/assets/logo.webp" alt="IntraRAG, Intrapreneur Services (Private) Limited" width="720" height="302">
+    <h2>Clients</h2>
+    <div id="clients"></div>
+    <button class="add" id="add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add client</button>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="save" hidden><span id="summary"></span><div class="actions"><button id="undo">Undo changes</button><button class="main" id="saveaccess">Save access</button></div></div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let key = '';
+try { key = sessionStorage.getItem('adminKey') || ''; } catch {}
+
+// What is on screen. `draft` is the access being edited, before it is saved.
+const S = {clients: [], id: null, tab: 'data', tables: null, canWrite: false, table: null, page: 0, rows: null, draft: {}, editing: false, error: '', find: null, admin: ''};
+const current = () => S.clients.find(c => c.id === S.id);
+
+// Makes an element. Text is only ever set as text, so nothing stored in a
+// client's database can run as code in this dashboard.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name.startsWith('on')) node[name] = value;
+    else if (name === 'class') node.className = value;
+    else if (name in node && typeof value !== 'string') node[name] = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+// Icons are fixed drawings written here, never text from a database
+const ICONS = {
+  building: '<path class="f" fill-rule="evenodd" d="M8 3h8v6h5v12H3V11h5zm2 3v2h1.500V6zm2.500 0v2H14V6zM10 10v2h1.500v-2zm2.500 0v2H14v-2zM5 13v2h1.500v-2zm0 3.500v2h1.500v-2zm12.500-5v2H19v-2zm0 3.500v2H19v-2zM10.500 16v5h3v-5z"/>',
+  database: '<ellipse cx="12" cy="5.500" rx="8" ry="3"/><path d="M4 5.500v13c0 1.700 3.600 3 8 3s8-1.300 8-3v-13M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',
+  table: '<path d="M3 5h18v14H3zM3 10h18M9 10v9"/>',
+  search: '<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.300-4.300"/>',
+  pencil: '<path d="m4 20 1-4.500L16.500 4 20 7.500 8.500 19zM14 6.500l3.500 3.500"/>',
+  off: '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
+  alert: '<path d="M12 3.500 2.500 20h19zM12 10v4.500M12 17.300v.1"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>',
+  dots: '<circle class="f" cx="5" cy="12" r="1.900"/><circle class="f" cx="12" cy="12" r="1.900"/><circle class="f" cx="19" cy="12" r="1.900"/>',
+  exit: '<path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/>',
+};
+function icon(name) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+  return t.content.firstChild;
+}
+// A small menu that opens under its button
+function menu(button, items, className = '') {
+  return el('details', {class: 'menu ' + className}, button, el('div', {}, items));
+}
+document.addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.menu>div')) m.open = false; }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.menu[open]').forEach(m => m.open = false); });
+
+async function api(method, path, body) {
+  let reply;
+  const isFile = body instanceof File;
+  try {
+    reply = await fetch('/admin/api' + path, {method,
+      headers: {'X-Admin-Key': key.replace(/[^\x20-\x7e]/g, ''), ...(body && !isFile ? {'Content-Type': 'application/json'} : {})},
+      body: isFile ? body : body && JSON.stringify(body)});
+  } catch { throw new Error('The service is not responding. Check that "service.py serve" is still running.'); }
+  const data = await reply.json().catch(() => ({}));
+  if (reply.status === 401) signOut(data.detail);
+  if (!reply.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the details and try again.');
+  return data;
+}
+const forClient = (path = '') => `/clients/${S.id}${path}`;
+
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => $('toast').hidden = true, 3500);
+}
+
+// Disables a button while its work runs, and shows any error
+async function run(button, work) {
+  if (button) button.disabled = true;
+  try { await work(); } catch (error) { toast(error.message); }
+  if (button) button.disabled = false;
+}
+
+// A small question. Resolves to true, or to the typed text when `field` is given.
+function question({title, text, action, field, value = '', danger, optional}) {
+  return new Promise(done => {
+    const box = $('dialog'), input = field && el('input', {type: 'text', maxlength: optional ? '80' : '60', required: !optional, value});
+    if (input) input.value = value;
+    let result = null;
+    const form = el('form', {onsubmit: e => { e.preventDefault(); if (input && !optional && !input.value.trim()) return; result = input ? input.value.trim() : true; box.close(); }},
+      el('h2', {}, title), text && el('p', {}, text), input && el('label', {class: 'field'}, field, input),
+      el('div', {class: 'actions'}, el('button', {class: danger ? 'danger' : 'main'}, action), el('button', {type: 'button', onclick: () => box.close()}, 'Cancel')));
+    box.replaceChildren(form);
+    box.onclose = () => done(result);
+    box.showModal();
+  });
+}
+
+// Signing in
+function signOut(message) {
+  key = '';
+  try { sessionStorage.removeItem('adminKey'); } catch {}
+  $('app').hidden = $('save').hidden = true;
+  $('signin').hidden = false;
+  $('keyerror').textContent = message || '';
+  $('keyerror').hidden = !message;
+  $('key').value = '';
+  $('key').focus();
+}
+async function start() {
+  S.clients = await api('GET', '/clients');
+  S.admin = (await api('GET', '/me')).name;
+  try { sessionStorage.setItem('adminKey', key); } catch {}
+  $('signin').hidden = true;
+  $('app').hidden = false;
+  await open(S.clients[0]?.id ?? null);
+}
+$('signin').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  key = $('key').value.trim();
+  try { await start(); } catch (error) { signOut(error.message); }
+};
+
+// Unsaved column choices
+const changed = () => S.tables && JSON.stringify(tidy(S.draft)) !== JSON.stringify(tidy(current()?.access ?? {}));
+function tidy(access) {  // same order every time, so two versions can be compared
+  return Object.keys(access).filter(t => access[t].length).sort().map(t => [t, [...access[t]].sort()]);
+}
+const canLeave = async () => !changed() || await question({title: 'Leave without saving?', text: 'Your column choices for this client are not saved yet.', action: 'Leave without saving', danger: true});
+window.onbeforeunload = e => { if (changed()) e.preventDefault(); };
+
+// Moving around
+async function open(id) {
+  Object.assign(S, {id, tab: 'data', tables: null, table: null, rows: null, page: 0, editing: false, error: '', find: null, draft: structuredClone(S.clients.find(c => c.id === id)?.access ?? {})});
+  render();
+  if (current()?.connection) await loadTables();
+}
+async function loadTables() {
+  const id = S.id;
+  try {
+    const data = await api('GET', forClient('/tables'));
+    if (id !== S.id) return;  // another client was opened meanwhile
+    Object.assign(S, {tables: data.tables, canWrite: data.can_write, error: ''});
+    const first = Object.keys(data.tables)[0];
+    if (first) return showTable(first);
+  } catch (error) { if (id !== S.id) return; S.error = error.message; }
+  render();
+}
+async function showTable(name, page = 0) {
+  Object.assign(S, {table: name, page, rows: null});
+  render();
+  const id = S.id;
+  try {
+    const rows = await api('GET', forClient(`/rows?table=${encodeURIComponent(name)}&page=${page}`));
+    if (id === S.id && name === S.table && page === S.page) { S.rows = rows; render(); }
+  } catch (error) { toast(error.message); }
+}
+function replace(client) {
+  S.clients = S.clients.map(c => c.id === client.id ? client : c);
+}
+
+// Drawing the page
+function render() {
+  const tablesAt = $('tables')?.scrollTop, sheetAt = document.querySelector('.scroll')?.scrollLeft;
+  $('clients').replaceChildren(...S.clients.map(c => el('button', {'aria-current': String(c.id === S.id), onclick: async () => { if (c.id !== S.id && await canLeave()) open(c.id); }},
+    icon('building'), el('span', {}, c.name, el('small', {}, !c.active ? 'Turned off' : c.connection ? c.connection.database : 'No database yet')))));
+  const c = current();
+  $('main').replaceChildren(...(c ? [header(c), tabs(), {data: dataTab, files: filesTab, share: shareTab}[S.tab](c)] : [el('div', {class: 'top'}, el('span'), person()), el('div', {class: 'empty'},
+    el('h1', {}, 'Add your first client'), el('p', {}, 'Each client gets a chatbot of their own, with their own files, their own database and their own link.'),
+    el('button', {class: 'main', onclick: addClient}, 'Add client'))]));
+  if (tablesAt && $('tables')) $('tables').scrollTop = tablesAt;
+  if (sheetAt && document.querySelector('.scroll')) document.querySelector('.scroll').scrollLeft = sheetAt;
+  renderSave();
+}
+
+function header(c) {
+  const about = {data: 'Data access management', files: 'Files the chatbot can read', share: 'Links and keys for this client'}[S.tab];
+  return el('div', {class: 'top'},
+    el('div', {}, el('div', {class: 'title'}, el('h1', {}, c.name), menu(el('summary', {class: 'dots', 'aria-label': 'Client options'}, icon('dots')), [
+      el('button', {onclick: async () => {
+        const name = await question({title: 'Rename client', field: 'Name', value: c.name, action: 'Rename'});
+        if (name) run(null, async () => { replace(await api('PATCH', forClient(), {name})); render(); });
+      }}, 'Rename'),
+      el('button', {onclick: async () => {
+        const tagline = await question({title: 'Tagline', text: 'A short line under the name on their chat page. Leave it empty for none.', field: 'Tagline', value: c.tagline ?? '', action: 'Save tagline', optional: true});
+        if (tagline !== null) run(null, async () => { replace(await api('PATCH', forClient(), {tagline})); toast('Tagline saved'); });
+      }}, 'Change tagline'),
+      el('button', {class: 'danger', onclick: async () => {
+        if (await question({title: `Delete ${c.name}?`, text: 'Their link stops working, and their files and settings are removed here. Their own database is not touched. This cannot be undone.', action: 'Delete client', danger: true}))
+          run(null, async () => { await api('DELETE', forClient()); S.clients = S.clients.filter(x => x.id !== c.id); await open(S.clients[0]?.id ?? null); toast('Client deleted'); });
+      }}, 'Delete client')])), el('p', {class: 'mute'}, about)),
+    el('div', {class: 'actions'}, el('label', {class: 'switch'}, el('input', {type: 'checkbox', checked: c.active, onchange: e => run(e.target, async () => {
+      replace(await api('PATCH', forClient(), {active: e.target.checked}));
+      toast(e.target.checked ? 'Chatbot turned on' : 'Chatbot turned off');
+      render();
+    })}), c.active ? 'Chatbot on' : 'Chatbot off'), person()));
+}
+function person() {
+  const initials = S.admin.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  return menu(el('summary', {}, el('span', {class: 'face', 'aria-hidden': 'true'}, initials), el('strong', {}, S.admin), icon('down')),
+    el('button', {onclick: async () => { if (await canLeave()) signOut(); }}, icon('exit'), 'Sign out'), 'right');
+}
+
+function tabs() {
+  return el('nav', {role: 'tablist'}, Object.entries({data: 'Data access', files: 'Files', share: 'Share'}).map(([id, name]) =>
+    el('button', {role: 'tab', 'aria-selected': String(S.tab === id), onclick: () => { S.tab = id; render(); }}, name)));
+}
+
+async function addClient() {
+  if (!await canLeave()) return;
+  const name = await question({title: 'Add client', field: 'Client name', action: 'Add client'});
+  if (name) run(null, async () => { const c = await api('POST', '/clients', {name}); S.clients.push(c); await open(c.id); });
+}
+$('add').onclick = addClient;
+
+// Data access
+function dataTab(c) {
+  if (!c.connection || S.editing) return connectForm(c);
+  const place = c.connection;
+  const box = el('div', {class: 'fill'}, el('div', {class: 'where'},
+    el('span', {}, icon('database')), el('span', {style: 'display:inline'}, el('strong', {}, place.database), ` on ${place.host}:${place.port}, signed in as ${place.user}`),
+    el('button', {class: 'plain', onclick: async () => { if (await canLeave()) { S.draft = structuredClone(c.access); S.editing = true; render(); } }}, icon('pencil'), 'Edit connection'),
+    el('button', {class: 'plain danger', onclick: async () => {
+      if (await question({title: 'Disconnect this database?', text: 'The saved login and column choices are removed. The chatbot will answer from files only.', action: 'Disconnect', danger: true}))
+        run(null, async () => { replace(await api('DELETE', forClient('/connection'))); await open(c.id); });
+    }}, icon('off'), 'Disconnect')));
+  if (S.error) return box.append(el('div', {class: 'stack'}, el('p', {class: 'error', role: 'alert'}, S.error), el('button', {onclick: loadTables}, 'Try again'))), box;
+  if (!S.tables) return box.append(el('p', {class: 'mute'}, 'Reading the tables…')), box;
+  if (!Object.keys(S.tables).length) return box.append(el('p', {class: 'note'}, 'This login cannot see any tables. Ask the client to give it SELECT permission.')), box;
+  if (S.canWrite) box.append(el('p', {class: 'note'}, icon('alert'), 'This login can change data. The chatbot only reads, but a read-only login is safer. Ask the client for one.'));
+  box.append(el('div', {class: 'data'}, tableList(), sheet()));
+  return box;
+}
+
+function connectForm(c) {
+  const old = c.connection ?? {}, f = {};
+  const field = (name, label, props = {}, wide) => {
+    f[name] = el('input', {type: 'text', autocomplete: 'off', spellcheck: false, ...props});
+    f[name].value = old[name] ?? props.value ?? '';
+    return el('label', {class: 'field' + (wide ? ' wide' : '')}, label, f[name]);
+  };
+  const message = el('div', {class: 'wide', hidden: true, role: 'alert'});
+  const button = el('button', {class: 'main'}, 'Connect');
+  const form = el('form', {class: 'connect', onsubmit: async e => {
+    e.preventDefault();
+    button.disabled = true;
+    button.textContent = 'Connecting…';
+    message.hidden = true;
+    const body = {host: f.host.value.trim(), port: Number(f.port.value), user: f.user.value.trim(), password: f.password.value, database: f.database.value.trim()};
+    try {
+      const reply = await api('POST', forClient('/connection'), body);
+      if (!reply.choose) { replace(reply); toast('Database connected'); return open(c.id); }
+      message.className = 'wide';
+      message.replaceChildren(el('strong', {}, reply.choose.length ? 'Which database?' : 'This login cannot open any database.'),
+        el('div', {class: 'choices'}, reply.choose.map(name => el('button', {type: 'button', onclick: () => { f.database.value = name; form.requestSubmit(); }}, name))));
+    } catch (error) { message.className = 'wide error'; message.textContent = error.message; }
+    message.hidden = false;
+    button.disabled = false;
+    button.textContent = 'Connect';
+  }},
+    el('div', {class: 'wide stack', style: 'gap:4px'}, el('h2', {}, 'Connect their database'), el('p', {class: 'mute'}, 'MySQL or MariaDB. Nothing is shared with the chatbot until you choose the columns.')),
+    field('host', 'Host', {placeholder: 'localhost', required: true}), field('port', 'Port', {type: 'number', min: '1', max: '65535', required: true, value: '3306'}),
+    field('user', 'Username', {required: true}), field('password', 'Password', {type: 'password', autocomplete: 'new-password', placeholder: old.user ? 'Leave empty to keep the saved one' : ''}),
+    field('database', 'Database name', {placeholder: 'Leave empty to choose from a list'}, true), message,
+    el('div', {class: 'wide actions'}, button, S.editing && el('button', {type: 'button', onclick: () => { S.editing = false; render(); }}, 'Cancel')));
+  f.password.value = '';
+  return form;
+}
+
+const chosen = name => S.draft[name] ?? [];
+// Ticking a table allows its columns, except those that look private
+function toggleTable(name, on) {
+  S.draft[name] = on ? S.tables[name].columns.filter(c => !c.private).map(c => c.name) : [];
+  if (on && !S.draft[name].length) toast('These columns may be private. Tick the ones you want one by one.');
+  render();
+}
+function tableList() {
+  const list = el('div', {id: 'tables'});
+  const fill = () => {
+    const names = Object.keys(S.tables).filter(n => n.toLowerCase().includes((S.find ?? '').trim().toLowerCase()));
+    list.replaceChildren(...(names.length ? names.map(name => {
+      const n = chosen(name).length, total = S.tables[name].columns.length;
+      return el('div', {class: (name === S.table ? 'now ' : '') + (n ? 'some' : '')},
+        el('input', {type: 'checkbox', checked: n > 0, indeterminate: n > 0 && n < total, 'aria-label': `Allow ${name}`, onchange: () => toggleTable(name, !n)}),
+        el('button', {onclick: () => showTable(name)}, el('span', {}, name), el('small', {}, `${n} of ${total}`)));
+    }) : [el('p', {class: 'mute', style: 'padding:6px 9px'}, 'No table with that name.')]));
+  };
+  fill();
+  const find = el('input', {type: 'search', placeholder: 'Find a table', 'aria-label': 'Find a table', oninput: () => { S.find = find.value; fill(); }});
+  find.value = S.find ?? '';
+  return el('div', {class: 'box'}, el('div', {class: 'boxhead'}, el('div', {class: 'name'}, icon('database'), el('h2', {}, 'Tables')),
+    el('button', {class: 'round', 'aria-label': S.find === null ? 'Find a table' : 'Close search', onclick: () => { S.find = S.find === null ? '' : null; render(); document.querySelector('.find input')?.focus(); }}, icon('search'))),
+    S.find !== null && el('div', {class: 'find'}, find), list);
+}
+function sheet() {
+  const t = S.tables[S.table], allowed = new Set(chosen(S.table)), rows = S.rows?.rows ?? [];
+  const head = el('tr', {}, t.columns.map(c => el('th', {class: allowed.has(c.name) ? 'on' : '', title: c.comment},
+    el('label', {}, el('input', {type: 'checkbox', checked: allowed.has(c.name), onchange: e => {
+      S.draft[S.table] = t.columns.map(x => x.name).filter(x => x === c.name ? e.target.checked : allowed.has(x));
+      render();
+    }}), c.name), el('small', {}, c.type.length > 24 ? c.type.slice(0, 24) + '…' : c.type), c.private && el('small', {class: 'tag'}, 'May be private'))));
+  const body = rows.map(row => el('tr', {}, row.map((value, i) => el('td', {class: allowed.has(t.columns[i]?.name) ? 'on' : ''}, value === null ? el('i', {}, 'empty') : value))));
+  const from = S.page * 25 + 1, to = S.page * 25 + rows.length;
+  return el('div', {class: 'box'},
+    el('div', {class: 'boxhead'}, el('div', {class: 'name'}, icon('table'), el('div', {}, el('h2', {}, S.table), el('p', {class: 'mute'}, t.comment || 'Tick the columns the chatbot may use.'))),
+      el('div', {class: 'actions'}, el('button', {onclick: () => toggleTable(S.table, true)}, 'Allow all'), el('button', {onclick: () => toggleTable(S.table, false)}, 'Allow none'))),
+    el('div', {class: 'scroll', tabindex: '0', 'aria-label': `Rows of ${S.table}`}, el('table', {}, el('thead', {}, head), el('tbody', {}, body))),
+    el('div', {class: 'pager'}, el('span', {class: 'mute'}, !S.rows ? 'Loading rows…' : !rows.length ? 'No rows' : `Showing ${from} to ${to}` + (S.rows.more ? '' : ` of ${to}`)),
+      el('button', {class: 'round', 'aria-label': 'Previous rows', disabled: !S.page, onclick: () => showTable(S.table, S.page - 1)}, icon('left')),
+      el('b', {}, String(S.page + 1)),
+      el('button', {class: 'round', 'aria-label': 'Next rows', disabled: !S.rows?.more, onclick: () => showTable(S.table, S.page + 1)}, icon('right'))));
+}
+function renderSave() {
+  const show = S.tab === 'data' && !S.editing && changed();
+  $('save').hidden = !show;
+  $('main').classList.toggle('saving', !!show);
+  if (!show) return;
+  const picked = Object.entries(S.draft).filter(([, c]) => c.length), n = picked.reduce((a, [, c]) => a + c.length, 0);
+  $('summary').textContent = `${n} ${n === 1 ? 'column' : 'columns'} in ${picked.length} ${picked.length === 1 ? 'table' : 'tables'} will be allowed.`
+    + (n > 80 ? ' That is a lot for a small model. Fewer columns give better answers.' : '');
+}
+$('undo').onclick = () => { S.draft = structuredClone(current().access); render(); };
+$('saveaccess').onclick = e => run(e.target, async () => {
+  const saved = await api('PUT', forClient('/access'), {access: S.draft});
+  replace(saved);
+  S.draft = structuredClone(saved.access);
+  render();
+  toast('Access saved');
+});
+
+// Files
+function filesTab(c) {
+  const status = el('p', {class: 'mute', role: 'status'});
+  const picker = el('input', {type: 'file', accept: '.pdf,.txt,.md', multiple: true, hidden: true, onchange: () => add([...picker.files])});
+  async function add(files) {
+    const failed = [];
+    for (const [i, file] of files.entries()) {
+      status.textContent = `Reading ${file.name} (${i + 1} of ${files.length})…`;
+      try { replace(await api('PUT', `/clients/${c.id}/files/${encodeURIComponent(file.name)}`, file)); } catch (error) { failed.push(error.message); }
+    }
+    if (S.id === c.id && S.tab === 'files') render();
+    toast(failed.length ? failed.join(' ') : files.length === 1 ? 'File added' : 'Files added');
+  }
+  const drop = el('div', {class: 'drop', ondragover: e => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'),
+    ondrop: e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files.length) add([...e.dataTransfer.files]); }},
+    el('h2', {}, 'Add files'), el('p', {}, 'Drop PDF, TXT or MD files here, up to 20 MB each. Only this client’s chatbot can use them.'),
+    el('button', {class: 'main', onclick: () => picker.click()}, 'Choose files'), picker, status);
+  return el('div', {class: 'stack'}, drop, c.files.length ? el('ul', {class: 'list'}, c.files.map(file => el('li', {}, el('span', {}, file.name, el('span', {class: 'mute'}, `  ${Math.max(1, Math.round(file.bytes / 1024))} KB`)),
+    el('button', {class: 'danger', 'aria-label': `Remove ${file.name}`, onclick: async () => {
+      if (await question({title: `Remove ${file.name}?`, text: 'The chatbot will stop using it.', action: 'Remove file', danger: true}))
+        run(null, async () => { replace(await api('DELETE', forClient('/files/' + encodeURIComponent(file.name)))); render(); toast('File removed'); });
+    }}, 'Remove')))) : el('p', {class: 'mute'}, 'No files yet.'));
+}
+
+// Share
+function shareTab(c) {
+  const link = `${location.origin}/c/${c.link_token}`;
+  const embed = `<iframe src="${link}" title="Assistant"\n  style="width:100%;height:600px;border:0"></iframe>`;
+  const code = `import os\nimport httpx\n\nreply = httpx.post(\n    "${location.origin}/v1/chat",\n    headers={"X-API-Key": os.environ["CHATBOT_KEY"]},\n    json={"message": "Your question"},\n    timeout=300,\n)\nprint(reply.json()["answer"])`;
+  const copy = (text, what) => el('button', {onclick: async () => {
+    try { await navigator.clipboard.writeText(text); toast(what + ' copied'); } catch { toast('Copying is blocked here. Select the text instead.'); }
+  }}, 'Copy ' + what.toLowerCase());
+  const renew = (what, text, change) => el('button', {class: 'danger', onclick: async () => {
+    if (await question({title: `Make a new ${what}?`, text, action: `Make new ${what}`, danger: true})) run(null, async () => { replace(await api('PATCH', forClient(), change)); render(); toast(`New ${what} made`); });
+  }}, `Make new ${what}`);
+  const secret = el('pre', {}, '•'.repeat(32));
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  return el('div', {class: 'stack', style: 'gap:14px'},
+    !c.active && el('p', {class: 'note'}, icon('alert'), 'This chatbot is turned off, so the link and key do not work.'),
+    local && el('p', {class: 'note'}, icon('alert'), 'This link opens on your computer only. Clients can use it once the service runs on a server with its own web address.'),
+    el('section', {class: 'share'}, el('h2', {}, 'Chatbot link'), el('p', {class: 'mute'}, 'Anyone with this link can ask about everything you allowed for this client.'), el('pre', {}, link),
+      el('div', {class: 'actions'}, copy(link, 'Link'), el('button', {onclick: () => window.open(link, '_blank', 'noopener')}, 'Open chatbot'), renew('link', 'The old link stops working straight away.', {new_link: true}))),
+    el('section', {class: 'share'}, el('h2', {}, 'Show it inside their site'), el('p', {class: 'mute'}, 'They paste this into a page of their system. Anyone who can open that page can see the link.'), el('pre', {}, embed), el('div', {class: 'actions'}, copy(embed, 'Code'))),
+    el('section', {class: 'share'}, el('h2', {}, 'Connect from their backend'), el('p', {class: 'mute'}, 'For a system that has its own screens. The key belongs on their server, never in a web page.'), secret,
+      el('div', {class: 'actions'}, el('button', {onclick: e => { const hidden = secret.textContent[0] === '•'; secret.textContent = hidden ? c.api_key : '•'.repeat(32); e.target.textContent = hidden ? 'Hide key' : 'Show key'; }}, 'Show key'), copy(c.api_key, 'Key'), renew('key', 'Their system stops working until it has the new key.', {new_key: true})),
+      el('h3', {}, 'Python example'), el('pre', {}, code), el('div', {class: 'actions'}, copy(code, 'Example'))));
+}
+
+if (key) start().catch(error => signOut(error.message)); else signOut();
+</script>
+</body>
+</html>
