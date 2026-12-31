@@ -1,0 +1,69 @@
+# Security checks for the OWASP Top 10 (2025) risks that a scan can find:
+#   ===== SCA ==========   
+#   A03 Software supply chain failures
+#   ===== SAST =========
+#   A02 Misconfiguration
+#   A04 Cryptography
+#   A05 Injection
+#   A08 Integrity
+
+name: OWASP
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays: new vulnerabilities appear without a code change
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sca:
+    name: Dependencies and supply chain (SCA)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install pip-audit==2.10.1
+      - name: Look for known vulnerabilities, also in the packages behind our packages
+        run: pip-audit -r requirements-dev.txt   # includes requirements.txt
+
+  sast:
+    name: Static analysis (SAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Get the Semgrep rules at a fixed version
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: semgrep/semgrep-rules
+          ref: 58d30412abfcfc47500ad2c6ffd5915741b18916   # 30 December 2026
+          path: .semgrep-rules
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install semgrep==1.190.0
+      - name: Scan the code with the security rules
+        run: |
+          configs=()
+          for folder in python html javascript/browser dockerfile yaml/docker-compose yaml/github-actions; do
+            while read -r rules; do configs+=(--config "$rules"); done \
+              < <(find ".semgrep-rules/$folder" -type d -name security)
+          done
+          semgrep scan --metrics=off --disable-version-check --exclude .semgrep-rules \
+            "${configs[@]}" --json --output findings.json .
+      - name: Fail on any finding that was not reviewed
+        run: |
+          # Accepted: admin.html fills in icons from a fixed list in the page itself,
+          # and the script policy stops the browser from running anything else.
+          jq -r '.results[]
+            | select((.path == "ui/admin.html" and (.check_id | endswith("insecure-document-method"))) | not)
+            | "\(.path):\(.start.line) \(.extra.message)"' findings.json | tee unreviewed.txt
+          test ! -s unreviewed.txt
