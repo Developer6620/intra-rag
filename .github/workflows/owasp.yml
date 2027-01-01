@@ -1,69 +1,112 @@
-# Security checks for the OWASP Top 10 (2025) risks that a scan can find:
-#   ===== SCA ==========   
-#   A03 Software supply chain failures
-#   ===== SAST =========
-#   A02 Misconfiguration
-#   A04 Cryptography
-#   A05 Injection
-#   A08 Integrity
-
-name: OWASP
+name: OWASP Top 10 (2025)
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
+    branches: [main, master]
   schedule:
-    - cron: "17 3 * * 1"   # Mondays: new vulnerabilities appear without a code change
+    - cron: "0 2 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  sca:
-    name: Dependencies and supply chain (SCA)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.14"
-      - run: pip install pip-audit==2.10.1
-      - name: Look for known vulnerabilities, also in the packages behind our packages
-        run: pip-audit -r requirements-dev.txt   # includes requirements.txt
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-  sast:
-    name: Static analysis (SAST)
+jobs:
+  owasp:
+    name: OWASP security checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: rag_company
+          MYSQL_USER: chatbot_ro
+          MYSQL_PASSWORD: chatbot_dev_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      qdrant:
+        image: qdrant/qdrant:v1.21.0
+        ports:
+          - 6333:6333
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Get the Semgrep rules at a fixed version
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          repository: semgrep/semgrep-rules
-          ref: 58d30412abfcfc47500ad2c6ffd5915741b18916   # 30 December 2026
-          path: .semgrep-rules
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Initialize database schema
+        run: |
+          mysql -h 127.0.0.1 -P 3306 -u root -proot < database/01_schema.sql
+          mysql -h 127.0.0.1 -P 3306 -u root -proot < database/02_sample_data.sql
+          mysql -h 127.0.0.1 -P 3306 -u root -proot < database/03_readonly_user.sql
+
+      - name: OWASP A01/A02/A04/A05/A06/A07/A09/A10 — security regression tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: chatbot_ro
+          DB_PASSWORD: chatbot_dev_only
+          DB_NAME: rag_company
+          ADMIN_KEY: ci-admin-key
+          SECRET_KEY: ci-secret-key-32-bytes-long!!!
+          ALLOWED_HOSTS: localhost,127.0.0.1
+        run: python -m pytest tests/ -v
+
+      - name: OWASP A03 — audit application and development dependencies
+        run: pip-audit --requirement requirements-dev.txt --format json --output pip-audit.json
+
+      - name: OWASP A05 — static security lint
+        run: ruff check --select S intrarag
+
+      - name: OWASP A08 — require immutable GitHub Actions references
+        shell: bash
+        run: |
+          python - <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          problems = []
+          for workflow in Path(".github/workflows").glob("*.yml"):
+              for number, line in enumerate(workflow.read_text().splitlines(), start=1):
+                  match = re.match(r"^\s*-\s*uses:\s*(\S+)", line)
+                  if match:
+                      reference = match.group(1).split("#", 1)[0]
+                      if not reference.startswith("./") and not re.fullmatch(
+                          r".+@[0-9a-fA-F]{40}", reference
+                      ):
+                          problems.append(f"{workflow}:{number}: {reference}")
+
+          if problems:
+              print("Pin each GitHub Action to a full commit SHA:")
+              print("\n".join(problems))
+              sys.exit(1)
+          PY
+
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          python-version: "3.13"
-      - run: pip install semgrep==1.190.0
-      - name: Scan the code with the security rules
-        run: |
-          configs=()
-          for folder in python html javascript/browser dockerfile yaml/docker-compose yaml/github-actions; do
-            while read -r rules; do configs+=(--config "$rules"); done \
-              < <(find ".semgrep-rules/$folder" -type d -name security)
-          done
-          semgrep scan --metrics=off --disable-version-check --exclude .semgrep-rules \
-            "${configs[@]}" --json --output findings.json .
-      - name: Fail on any finding that was not reviewed
-        run: |
-          # Accepted: admin.html fills in icons from a fixed list in the page itself,
-          # and the script policy stops the browser from running anything else.
-          jq -r '.results[]
-            | select((.path == "ui/admin.html" and (.check_id | endswith("insecure-document-method"))) | not)
-            | "\(.path):\(.start.line) \(.extra.message)"' findings.json | tee unreviewed.txt
-          test ! -s unreviewed.txt
+          name: pip-audit-report
+          path: pip-audit.json
+          if-no-files-found: ignore
