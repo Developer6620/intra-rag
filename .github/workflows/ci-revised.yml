@@ -1,0 +1,235 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Each matrix entry becomes an independently visible job in the Actions graph.
+  # fail-fast: false ensures one failed check does not cancel the other checks.
+  api:
+    name: API / ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Lint
+            command: ruff check . && ruff format --check .
+          - name: Unit tests
+            command: python -m pytest -q
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install development dependencies
+        run: pip install -r requirements-dev.txt
+      - name: ${{ matrix.name }}
+        id: validation
+        run: ${{ matrix.command }}
+      - name: Publish check result
+        if: always()
+        env:
+          CHECK_NAME: ${{ matrix.name }}
+          CHECK_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### API / ${CHECK_NAME}"
+            echo ""
+            echo "| Result | Status |"
+            echo "|---|---|"
+            echo "| Check | **${CHECK_STATUS}** |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  quality:
+    name: Quality / ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: DRY code
+            command: >-
+              pylint --disable=all --enable=duplicate-code
+              --min-similarity-lines=6 intrarag
+          - name: No emojis
+            command: |
+              # The wave on the welcome screen of ui/chat.html is part of the design
+              if git grep -nIP '\p{Extended_Pictographic}' -- . ':!ui/chat.html'; then
+                echo "Remove the emoji above."
+                exit 1
+              fi
+          - name: Unused code
+            command: |
+              # FastAPI calls the routes and watchdog calls on_any_event. The other
+              # names are fields that are read as data, not in code.
+              vulture intrarag service.py --ignore-decorators '@router.*,@app.*' \
+                --ignore-names 'on_any_event,BOTH,more,private'
+          - name: Commented-out code and overlong functions
+            command: ruff check --select ERA,FIX,T10,PIE,RET,PLR0912,PLR0915 .
+          - name: Filler phrases and placeholders
+            command: |
+              words='as an ai|certainly!|in a real[- ](world )?(app|application|project)|your code here'
+              words+='|placeholder implementation|rest of the code|for demonstration purposes'
+              words+='|delve|seamless|leverag(e|es|ing)|cutting[- ]edge|robust|comprehensive|elevate'
+              words+='|this (function|method|class|module) (is responsible|serves|provides|handles)'
+              if git grep -nIiE "\b($words)\b" -- '*.py' '*.md' '*.html' '*.sql' '*.php'; then
+                echo "Say what the code does in plain words, or remove the line."
+                exit 1
+              fi
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install quality tools
+        run: pip install pylint==4.2.1 vulture==2.17 ruff==0.17.8
+      - name: ${{ matrix.name }}
+        id: validation
+        run: ${{ matrix.command }}
+      - name: Publish check result
+        if: always()
+        env:
+          CHECK_NAME: ${{ matrix.name }}
+          CHECK_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### Quality / ${CHECK_NAME}"
+            echo ""
+            echo "| Result | Status |"
+            echo "|---|---|"
+            echo "| Check | **${CHECK_STATUS}** |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  database:
+    name: Database
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: mariadb:10.4  # the version family XAMPP uses
+        env:
+          MYSQL_ROOT_PASSWORD: ci_only
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci_only"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Load the SQL files and check the read-only login
+        id: validation
+        run: bash tests/check_database.sh "${{ job.services.db.id }}"
+      - name: Publish check result
+        if: always()
+        env:
+          CHECK_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### Database validation"
+            echo ""
+            echo "| Result | Status |"
+            echo "|---|---|"
+            echo "| SQL files and read-only login | **${CHECK_STATUS}** |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  secrets:
+    name: Leaked secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # check the whole history, not only the last commit
+      - name: Scan repository history with Gitleaks
+        id: validation
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --verbose
+      - name: Publish check result
+        if: always()
+        env:
+          CHECK_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### Leaked secrets"
+            echo ""
+            echo "| Result | Status |"
+            echo "|---|---|"
+            echo "| Gitleaks scan | **${CHECK_STATUS}** |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build the image
+    needs: [api, quality, database, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build the image
+        id: image
+        run: docker build -t intra-rag:ci .
+      - name: Start it and check that it responds
+        id: health
+        run: |
+          docker run -d --name app -p 8000:8000 intra-rag:ci
+          for _ in $(seq 20); do
+            curl -fsS http://localhost:8000/openapi.json > /dev/null && exit 0
+            sleep 1
+          done
+          docker logs app
+          exit 1
+      - name: Publish build result
+        if: always()
+        env:
+          BUILD_STATUS: ${{ steps.image.outcome }}
+          HEALTH_STATUS: ${{ steps.health.outcome }}
+        run: |
+          {
+            echo "### Image build and application health check"
+            echo ""
+            echo "| Check | Status |"
+            echo "|---|---|"
+            echo "| Docker image build | **${BUILD_STATUS}** |"
+            echo "| Application health check | **${HEALTH_STATUS}** |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  pipeline-summary:
+    name: Pipeline summary
+    if: always()
+    needs: [api, quality, database, secrets, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish overall pipeline summary
+        env:
+          API_STATUS: ${{ needs.api.result }}
+          QUALITY_STATUS: ${{ needs.quality.result }}
+          DATABASE_STATUS: ${{ needs.database.result }}
+          SECRETS_STATUS: ${{ needs.secrets.result }}
+          BUILD_STATUS: ${{ needs.build.result }}
+        run: |
+          {
+            echo "## CI pipeline results"
+            echo ""
+            echo "| Validation group | Result |"
+            echo "|---|---|"
+            echo "| API checks | **${API_STATUS}** |"
+            echo "| Quality checks | **${QUALITY_STATUS}** |"
+            echo "| Database | **${DATABASE_STATUS}** |"
+            echo "| Leaked secrets | **${SECRETS_STATUS}** |"
+            echo "| Build and health check | **${BUILD_STATUS}** |"
+            echo ""
+            echo "Individual API and Quality matrix entries publish their own job summaries above."
+          } >> "$GITHUB_STEP_SUMMARY"
